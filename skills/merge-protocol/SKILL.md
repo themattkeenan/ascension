@@ -1,13 +1,13 @@
 ---
 name: merge-protocol
-description: Use when implementation is finished, tests are green, and you need to decide how to land the work - presents structured integration paths for local merge, pull request, deferral, or abandonment
+description: Use when implementation is finished, tests are green, and you need to decide how to land the work - presents structured integration paths for local merge, pull request, or deferral, and tears down the worktree without losing uncommitted files
 ---
 
 # Merge Protocol
 
 ## Overview
 
-Coordinate the final step of development: moving finished work into the mainline or disposing of it cleanly. Validate first, present the four paths, execute the one chosen, then tidy up. Nothing integrates until the suite is green on the current commit.
+Coordinate the final step of development: moving finished work into the mainline or disposing of it cleanly. Validate first, present the three paths, execute the one chosen, then tidy up. Nothing integrates until the suite is green on the current commit.
 
 **Announce at start:** "I'm using the merge-protocol skill to finalize this work."
 
@@ -54,7 +54,7 @@ Done when the trunk branch is named.
 
 ### Phase 3: Offer Integration Paths
 
-Present exactly these four choices:
+Present exactly these three choices:
 
 ```
 Work is complete and verified. Select an integration path:
@@ -62,10 +62,11 @@ Work is complete and verified. Select an integration path:
 1. Merge into <trunk> locally
 2. Push and open a Pull Request
 3. Leave the branch untouched (I'll handle it myself)
-4. Abandon this work entirely
 
 Which path?
 ```
+
+Throwing away finished, green work is not a menu item. Path 4 (Abandon) runs only when your human partner asks for it in their own words.
 
 **Keep it terse** — no extra commentary. Done when the user has picked a number.
 
@@ -120,9 +121,9 @@ Report: "Branch <name> preserved. Worktree remains at <path>."
 
 The worktree stays in place.
 
-#### Path 4: Abandon
+#### Path 4: Abandon (explicit request only)
 
-**Require explicit confirmation:**
+Never offered. Only when your human partner has asked to discard the work, **require explicit confirmation:**
 ```
 Permanent deletion warning:
 - Branch <name>
@@ -146,19 +147,27 @@ Then: Proceed to Phase 5 (Worktree Teardown)
 
 **Applies to Paths 1 and 4**, the two paths on which the branch is finished:
 
-Detect if the current branch lives in a worktree:
+Find the worktree that holds the branch:
 ```bash
-git worktree list | grep $(git branch --show-current)
+git worktree list --porcelain     # the "worktree <path>" line above "branch refs/heads/<feature-branch>"
 ```
 
-If so:
+Before removing it, list what removal would destroy:
+```bash
+git -C <worktree-path> status --porcelain --untracked-files=all        # uncommitted and untracked files
+git -C <worktree-path> status --porcelain --ignored | grep '^!! .ascension/'   # unfinished plan workspaces, brainstorm sessions
+```
+
+If either prints anything, **stop**. Show the files and ask your human partner what to do with each: commit, move somewhere safe, or delete. No answer means the worktree stays. Never reach for `git worktree remove --force` or `rm -rf` on your own judgement; "merge and clean up" is not permission to delete files nobody committed.
+
+Only when both are empty, or your human partner has said what happens to every file listed:
 ```bash
 git worktree remove <worktree-path>
 ```
 
 **Paths 2 and 3:** the worktree stays intact; the branch is still live.
 
-Done when `git worktree list` no longer shows the path (Paths 1, 4) or the user has been told where it remains (Paths 2, 3).
+Done when `git worktree list` no longer shows the path (Paths 1, 4), or the user has been told where it remains and why (Paths 2, 3, or files they have not ruled on).
 
 ### Phase 6: Close the Phase
 
@@ -174,16 +183,17 @@ Landed work is a phase boundary. Two steps, in order:
 | 1. Local merge | Yes | No | No | Yes |
 | 2. Pull request | No | Yes | Yes | No |
 | 3. Defer | No | No | Yes | No |
-| 4. Abandon | No | No | No | Yes (force) |
+| 4. Abandon (explicit request only) | No | No | No | Yes (force) |
 
 ## Guardrails
 
 - Run the suite on the current commit before presenting paths; a green run from before the last commit does not count.
-- Present exactly the four paths and let the user pick. An open "what now?" stalls.
+- Present exactly the three paths and let the user pick. An open "what now?" stalls. Abandon is never offered, only honoured when asked for.
 - Validate the merged state before deleting the merged branch.
 - Delete a branch only on the user's explicit confirmation; on Path 4, the typed word "abandon".
 - Force-push only when the user asks for it.
-- Remove the worktree in the same turn the branch is merged or abandoned; orphaned worktrees pile up and confuse later sessions.
+- Remove the worktree in the same turn the branch is merged or abandoned, once the uncommitted-file check is clean; orphaned worktrees pile up and confuse later sessions.
+- A worktree holding uncommitted, untracked or `.ascension/` files is removed only after the user rules on each file.
 - Tear down worktrees only for Paths 1 and 4.
 
 ## Related
