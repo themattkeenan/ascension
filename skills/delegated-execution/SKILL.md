@@ -99,7 +99,7 @@ Present everything you find to your human partner as one batched question — ea
 
 A plan executed here is the **80** of a 10-80-10 split: the most capable model wrote the plan (the first 10) and audits the whole implementation at the end (the last 10). Everything between runs on the least powerful model that can handle its role.
 
-- **Mechanical tasks** (isolated functions, clear specs, 1-2 files, or the plan text contains the complete code to write): `haiku` — this is transcription plus testing.
+- **Mechanical tasks** (isolated functions, clear specs, 1-2 files, every signature and assertion pinned by the plan): `haiku`.
 - **Builders working from prose, and auditors of small mechanical diffs**: `sonnet`, the default.
 - **Integration and judgment tasks** (multi-file coordination, debugging) and audits of risky diffs (concurrency, auth, money, migrations): `opus`.
 - **The final whole-implementation audit**: the most capable model available (`fable` today).

@@ -7,9 +7,7 @@ description: Use when you have a spec or requirements for a multi-step task, bef
 
 ## Overview
 
-Produce thorough implementation plans written for an engineer with zero familiarity with the codebase and unreliable design instincts. Spell out everything: which files to touch per task, exact code, testing procedures, relevant documentation, how to verify each step. Deliver the plan as granular, self-contained tasks. DRY. YAGNI. TDD. Frequent commits.
-
-Assume the engineer is technically competent but knows almost nothing about the project's tooling or problem domain. Assume their test design skills are weak.
+Write implementation plans for a builder who has not seen this codebase or this spec. Assume they write idiomatic code in the project's language once they know the exact interface and the exact test, and make a reasonable choice wherever the plan leaves one open. What they cannot know is what you decided: which files, which names and signatures, which values from the spec, which tests prove each task. The plan records those decisions; it does not write the code. Deliver it as granular, self-contained tasks. DRY. YAGNI. TDD. Frequent commits.
 
 **Announce at start:** "I'm applying the task-planning skill to build the implementation plan."
 
@@ -50,7 +48,7 @@ Done when all six are confirmed. An unclear item goes back to your human partner
 ## Guardrails
 
 - Every step names exact file paths.
-- Every step carries complete code, not a description of it ("add validation" is not a step).
+- Every step records a decision the builder cannot make alone (see **What a Step Contains**). No full implementations; no steps that decide nothing ("add validation" is not a step).
 - Every verification step gives the exact shell command and its expected output.
 - Every task lists each file created, modified, or deleted, and ends with a commit step carrying the precise commit message.
 - Reference relevant skills by name (e.g., `ascension:test-first`).
@@ -60,7 +58,7 @@ Done when all six are confirmed. An unclear item goes back to your human partner
 
 ## Task Granularity
 
-**Each step is one action (2-5 minutes):**
+**Each step is one action with a checkable result:**
 - "Write the failing test" -- step
 - "Run it to confirm it fails" -- step
 - "Implement the minimal code to pass" -- step
@@ -82,6 +80,12 @@ Done when all six are confirmed. An unclear item goes back to your human partner
 
 **Tech Stack:** [Key technologies/libraries]
 
+**Spec:** [path to the spec or design this plan implements]
+
+## Global Constraints
+
+[The spec's project-wide requirements, one line each, exact values copied verbatim. Every task implicitly includes them.]
+
 ---
 ```
 
@@ -92,8 +96,12 @@ Done when all six are confirmed. An unclear item goes back to your human partner
 
 **Files:**
 - Create: `exact/path/to/file.py`
-- Modify: `exact/path/to/existing.py:123-145`
+- Modify: `exact/path/to/existing.py`
 - Test: `tests/exact/path/to/test.py`
+
+**Interfaces:**
+- Consumes: [exact signatures this task uses from earlier tasks]
+- Produces: [exact names, parameters and return types later tasks rely on]
 
 **Step 1: Write the failing test**
 
@@ -108,12 +116,9 @@ def test_specific_behavior():
 Run: `pytest tests/path/test.py::test_name -v`
 Expected: FAIL with "function not defined"
 
-**Step 3: Write minimal implementation**
+**Step 3: Implement `function(input: InputType) -> ResultType` in `exact/path/to/file.py`**
 
-```python
-def function(input):
-    return expected
-```
+One line on the approach when the signature and the test leave a choice (which library call, which data structure). A code block only for an algorithm they do not determine.
 
 **Step 4: Run test to verify it passes**
 
@@ -124,11 +129,33 @@ Expected: PASS
 
 ```bash
 git add tests/path/test.py src/path/file.py
-git commit -m "feat: add specific feature"
+git commit -m "Add specific feature"
 ```
 ````
 
-The plan is complete when every task follows this template with no placeholder left unfilled, and it is saved under `docs/plans/`.
+## What a Step Contains
+
+A step is done when the builder can write exactly one reasonable thing from it: unambiguous, not complete.
+
+- **Test step:** the test's name and its assertions, as code, with the spec's exact values in them.
+- **Code step:** the exact signature, the file it lives in, and the values the spec pins. The builder writes the body. A body appears only for an algorithm the signature and tests do not determine, or for exact copy the spec fixes.
+- **Verification step:** the command and the output that means it passed.
+- **Reference to another task:** point at that task's Interfaces block; do not repeat its code.
+
+Files are named by path alone: line numbers go stale as earlier tasks edit the file.
+
+A plan longer than the code it describes has written the code instead. Lines that decide nothing ("TBD", "handle edge cases", "write tests for the above", a type no task defines) are the opposite failure.
+
+## Self-Review
+
+Before saving, check the plan against the spec yourself:
+
+1. **Coverage:** every spec requirement points to a task.
+2. **Steps:** each lets the builder write one reasonable thing; no line that decides nothing, no body the signature and test already determine.
+3. **Names:** signatures and names used in later tasks match the Interfaces blocks that define them.
+4. **Proportion:** a plan several times longer than its spec, or mostly code blocks, is a transcript. Replace bodies with signatures and assertions.
+
+The plan is complete when every task follows this template, the self-review finds nothing, and it is saved under `docs/plans/`.
 
 ## Too big for one session?
 
