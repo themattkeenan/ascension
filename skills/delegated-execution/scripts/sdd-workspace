@@ -1,22 +1,84 @@
 #!/usr/bin/env bash
-# Resolve and ensure the working-tree directory delegated-execution uses for its
-# short-lived artifacts: task briefs, builder reports, review packages, and the
-# progress ledger. Print the directory's absolute path.
+# Resolve and ensure the working-tree directory delegated-execution uses for
+# ONE plan's short-lived artifacts: task briefs, builder reports, review
+# packages, and the progress ledger. Print the directory's absolute path.
 #
-# The workspace lives in the working tree (not under .git/) because Claude Code
-# treats .git/ as a protected path and denies agent writes there — which blocks
-# a builder subagent from writing its report file. A self-ignoring .gitignore
-# keeps the workspace out of `git status` and out of accidental commits without
-# modifying any tracked file.
+# One directory per plan, .ascension/sdd/<plan-basename>/, so a later plan in
+# the same working tree never reads an earlier plan's ledger as its own
+# progress (a stale ledger makes a controller skip whole task sequences).
+# Each directory records its owning plan in a plan-path marker (repo-relative
+# when the plan is inside the repo, absolute otherwise). When the slug is
+# owned by a different plan (docs/a/plan.md vs docs/b/plan.md) the slug is
+# disambiguated with the plan's parent directory name, then a counter.
+# A slug directory with no marker is adopted for the current plan.
+# The ledger, progress.md, is created with the plan named on its first line.
+#
+# The workspace lives in the working tree (not under .git/) because Claude
+# Code treats .git/ as a protected path and denies agent writes there. A
+# .gitignore at .ascension/sdd/ keeps it out of `git status`; it is written
+# only when absent, so a repo that commits its own version keeps it.
 #
 # Single source of truth for the workspace location, so task-brief and
 # review-package cannot drift to different directories.
 #
-# Usage: sdd-workspace
+# Usage: sdd-workspace [-C DIR] PLAN_FILE
+#   -C DIR  run as if started in DIR, the way `git -C` does.
 set -euo pipefail
 
-root=$(git rev-parse --show-toplevel)
-dir="$root/.ascension/sdd"
-mkdir -p "$dir"
-printf '*\n' > "$dir/.gitignore"
+if [ "${1:-}" = "-C" ]; then
+  [ -d "${2:-}" ] || { echo "bad -C directory: ${2:-}" >&2; exit 2; }
+  cd "$2"
+  shift 2
+fi
+[ $# -eq 1 ] || { echo "usage: sdd-workspace [-C DIR] PLAN_FILE" >&2; exit 2; }
+
+plan=$1
+[ -f "$plan" ] || { echo "no such plan file: $plan" >&2; exit 2; }
+toplevel=$(git rev-parse --show-toplevel 2>/dev/null) \
+  || { echo "not inside a git repository: $(pwd)" >&2; exit 2; }
+
+# Ask git where the plan sits rather than comparing path strings: Git Bash
+# spells one directory several ways (C:/..., /c/..., /tmp/...).
+root=$(cd "$toplevel" && pwd)
+plan_dir=$(cd "$(dirname "$plan")" && pwd)
+if [ "$(cd "$plan_dir" && git rev-parse --show-toplevel 2>/dev/null)" = "$toplevel" ]; then
+  plan_id="$(cd "$plan_dir" && git rev-parse --show-prefix)$(basename "$plan")"
+else
+  plan_id="$plan_dir/$(basename "$plan")"
+fi
+slug=$(basename "$plan" .md)
+parent=$(basename "$plan_dir")
+
+base="$root/.ascension/sdd"
+mkdir -p "$base"
+[ -e "$base/.gitignore" ] || printf '*\n' > "$base/.gitignore"
+
+# Claim a candidate for this plan: yes if its marker names this plan, or it
+# has no marker (fresh or legacy). noclobber makes the marker write atomic,
+# so two controllers racing for one slug cannot both win it.
+claim() {
+  mkdir -p "$1"
+  [ -f "$1/plan-path" ] || (set -C; printf '%s\n' "$plan_id" > "$1/plan-path") 2>/dev/null || true
+  [ "$(cat "$1/plan-path")" = "$plan_id" ]
+}
+
+dir=""
+for cand in "$slug" "$slug-$parent"; do
+  if claim "$base/$cand"; then dir="$base/$cand"; break; fi
+done
+n=2
+while [ -z "$dir" ]; do
+  [ "$n" -le 99 ] || { echo "no free workspace for $plan_id under $base" >&2; exit 3; }
+  if claim "$base/$slug-$parent-$n"; then dir="$base/$slug-$parent-$n"; fi
+  n=$((n + 1))
+done
+
+[ -e "$dir/progress.md" ] || printf 'Plan: %s\n' "$plan_id" > "$dir/progress.md"
+
+# Pre-2.5 workspaces kept one flat ledger for every plan. Say so; never move
+# it, because guessing which plan it belongs to is the bug this script fixes.
+if [ -f "$base/progress.md" ]; then
+  echo "note: legacy ledger $base/progress.md left in place; if it tracks this plan, append its lines to $dir/progress.md" >&2
+fi
+
 cd "$dir" && pwd

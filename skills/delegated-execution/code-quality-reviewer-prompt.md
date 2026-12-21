@@ -12,7 +12,7 @@ Dispatch the code-reviewer agent (agents/code-reviewer.md) using the Agent tool:
 
   WHAT_WAS_IMPLEMENTED: read the builder's report file [REPORT_FILE]
   PLAN_OR_REQUIREMENTS: read the task brief [BRIEF_FILE]
-  REVIEW_PACKAGE_FILE: [path from scripts/review-package BASE HEAD — the auditor
+  REVIEW_PACKAGE_FILE: [path from scripts/review-package PLAN_FILE BASE HEAD — the auditor
                         reads the commit list, stat summary, and full diff here
                         in one call instead of re-deriving it]
   BASE_SHA: [commit before task]
