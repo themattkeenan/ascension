@@ -1,5 +1,20 @@
 # Ascension Release Notes
 
+## v2.5.0 — Upstream pulls from Superpowers
+
+Four changes taken from [obra/superpowers](https://github.com/obra/superpowers) (MIT) releases made after Ascension's July baseline (Superpowers v6.1.1), adapted to Ascension's names rather than copied.
+
+- **Plan-scoped SDD workspace** (Superpowers v6.2.0, v6.4.1, v7.0.0). `scripts/sdd-workspace [-C DIR] PLAN_FILE` now resolves `.ascension/sdd/<plan>/` instead of one shared `.ascension/sdd/`, so a later plan never reads an earlier plan's ledger as its own progress. Each directory records its owning plan in `plan-path`; a slug owned by another plan is disambiguated with the parent directory name, then a counter; a marker-less directory is adopted. The ledger names its plan on its first line. `.gitignore` is written only when absent. A pre-2.5 flat `.ascension/sdd/progress.md` is reported, never moved. `task-brief` passes the plan through; **`review-package` now takes `PLAN_FILE BASE HEAD`.** Not taken: Superpowers' hardlink claim (a `noclobber` write gives the same one-winner guarantee in one line), its deleted-plan resolution and its Windows path printing.
+- **Capped fix loop** (Superpowers v6.2.0). New `delegated-execution/fix-loop.md`, read before every round: at most five fix rounds per task, rounds 4 and 5 dispatched one model up, each closed by a scoped re-audit (new `re-review-prompt.md`) that verdicts the named findings and the fix diff only; out-of-scope findings go to the ledger. At the cap the controller rules on each open finding and ledgers it, or brings the human one question when a later task builds on it. SKILL.md drops its Advantages recap to stay under the 20,000-character compaction limit.
+- **No silent loss at worktree teardown** (Superpowers v6.2.0, v6.3.0, v7.1.0). `merge-protocol` offers three paths; Abandon runs only on an explicit request. Before `git worktree remove` it lists uncommitted, untracked and git-ignored `.ascension/` files (a plain remove deletes the ignored ones without complaint) and stops to ask.
+- **Plans record decisions, not code** (Superpowers v6.4.2, v7.1.0). `task-planning` describes the builder as capable and has each step carry the signature, file, test assertions and the spec's values, with an Interfaces block per task, a Spec pointer and Global Constraints in the header, files named without line numbers, and a self-review that checks the plan's length against the spec. The orphaned `plan-document-reviewer-prompt.md` is removed. `activation` and `delegated-execution` no longer route `haiku` on the assumption that plans contain full code.
+- **`fault-diagnosis/find-polluter.sh`** matches `find`'s `./`-prefixed paths (Superpowers v6.2.0).
+- **`tests/skill-size.sh`** fails when any `SKILL.md` reaches 20,000 bytes, run by `.github/workflows/checks.yml` on push and pull request.
+
+### Tested
+
+Scripts run against scratch repositories (same-basename plans, `-C`, a plan outside the repo, a marker-less directory, four concurrent claims, a flat legacy ledger, a dirty and an ignored-only worktree). Not tested: a real delegated-execution run through the fix-loop cap, or a planning session on the new template.
+
 ## v2.4.2 — Ready to share
 
 Housekeeping so the repository can be read by strangers. No skill behaviour changes.

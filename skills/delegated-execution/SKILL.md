@@ -73,11 +73,11 @@ digraph workflow {
     "Builder subagent implements, tests, commits, self-reviews" -> "Dispatch spec auditor subagent (./spec-reviewer-prompt.md)";
     "Dispatch spec auditor subagent (./spec-reviewer-prompt.md)" -> "Spec auditor confirms code matches spec?";
     "Spec auditor confirms code matches spec?" -> "Builder subagent fixes spec gaps" [label="no"];
-    "Builder subagent fixes spec gaps" -> "Dispatch spec auditor subagent (./spec-reviewer-prompt.md)" [label="re-audit"];
+    "Builder subagent fixes spec gaps" -> "Dispatch spec auditor subagent (./spec-reviewer-prompt.md)" [label="fix round (./fix-loop.md)"];
     "Spec auditor confirms code matches spec?" -> "Dispatch quality auditor subagent (./code-quality-reviewer-prompt.md)" [label="yes"];
     "Dispatch quality auditor subagent (./code-quality-reviewer-prompt.md)" -> "Quality auditor approves?";
     "Quality auditor approves?" -> "Builder subagent fixes quality issues" [label="no"];
-    "Builder subagent fixes quality issues" -> "Dispatch quality auditor subagent (./code-quality-reviewer-prompt.md)" [label="re-audit"];
+    "Builder subagent fixes quality issues" -> "Dispatch quality auditor subagent (./code-quality-reviewer-prompt.md)" [label="fix round (./fix-loop.md)"];
     "Quality auditor approves?" -> "Mark task complete in plan checklist" [label="yes"];
     "Mark task complete in plan checklist" -> "More tasks remaining?";
     "More tasks remaining?" -> "Dispatch builder subagent (./implementer-prompt.md)" [label="yes"];
@@ -99,7 +99,7 @@ Present everything you find to your human partner as one batched question — ea
 
 A plan executed here is the **80** of a 10-80-10 split: the most capable model wrote the plan (the first 10) and audits the whole implementation at the end (the last 10). Everything between runs on the least powerful model that can handle its role.
 
-- **Mechanical tasks** (isolated functions, clear specs, 1-2 files, or the plan text contains the complete code to write): `haiku` — this is transcription plus testing.
+- **Mechanical tasks** (isolated functions, clear specs, 1-2 files, every signature and assertion pinned by the plan): `haiku`.
 - **Builders working from prose, and auditors of small mechanical diffs**: `sonnet`, the default.
 - **Integration and judgment tasks** (multi-file coordination, debugging) and audits of risky diffs (concurrency, auth, money, migrations): `opus`.
 - **The final whole-implementation audit**: the most capable model available (`fable` today).
@@ -112,7 +112,7 @@ A plan executed here is the **80** of a 10-80-10 split: the most capable model w
 
 Builder subagents report one of four statuses. Handle each appropriately:
 
-- **DONE:** Generate the review package (`scripts/review-package BASE HEAD`, from this skill's directory — BASE is the commit you recorded before dispatching the builder, never `HEAD~1`, which silently drops all but the last commit of a multi-commit task), then dispatch the spec auditor with the printed path.
+- **DONE:** Generate the review package (`scripts/review-package PLAN_FILE BASE HEAD`, from this skill's directory — BASE is the commit you recorded before dispatching the builder, never `HEAD~1`, which silently drops all but the last commit of a multi-commit task), then dispatch the spec auditor with the printed path.
 - **DONE_WITH_CONCERNS:** The builder completed the work but flagged doubts. Read them first. If they concern correctness or scope, address them before review; if they are observations, note them and proceed.
 - **NEEDS_CONTEXT:** Provide the missing context and re-dispatch.
 - **BLOCKED:** Assess the blocker — (1) context problem → provide more context, same model; (2) needs more reasoning → re-dispatch one model up (`haiku` → `sonnet` → `opus`); (3) task too large → break it into smaller pieces; (4) plan itself is wrong → escalate to your human partner. **Never** ignore an escalation or force the same model to retry without changes.
@@ -123,7 +123,7 @@ Everything you paste into a dispatch prompt — and everything a subagent prints
 
 - **Task brief:** before dispatching a builder, run this skill's `scripts/task-brief PLAN_FILE N` — it extracts the task's full text to a uniquely named file and prints the path. Your dispatch should contain: (1) one line on where this task fits in the project; (2) the brief path, introduced as "read this first — it is your requirements, with the exact values to use verbatim"; (3) interfaces and decisions from earlier tasks that the brief cannot know; (4) your resolution of any ambiguity you noticed; (5) the report-file path and report contract. Exact values (numbers, magic strings, signatures, test cases) appear only in the brief — do not paraphrase them into the prompt.
 - **Report file:** name the builder's report file after the brief (`…/task-N-brief.md` → `…/task-N-report.md`) and put it in the dispatch prompt. The builder writes the full report there and returns only status, commits, a one-line test summary, and concerns.
-- **Auditor inputs:** each auditor gets paths — the same brief file, the report file, and the review package (`scripts/review-package BASE HEAD`) — plus the global constraints that bind the task. The output never enters your own context; the auditor reads the commit list, stat summary, and full diff in one Read call.
+- **Auditor inputs:** each auditor gets paths — the same brief file, the report file, and the review package (`scripts/review-package PLAN_FILE BASE HEAD`) — plus the global constraints that bind the task. The output never enters your own context; the auditor reads the commit list, stat summary, and full diff in one Read call.
 - Fix dispatches append their fix report (with test results) to the same report file and return a short summary; re-audits read the updated file.
 - A dispatch prompt describes one task, not the session's history. Do not paste accumulated prior-task summaries into later dispatches.
 
@@ -132,13 +132,14 @@ Everything you paste into a dispatch prompt — and everything a subagent prints
 - Copy the plan's binding requirements verbatim into the auditor's constraints block — exact values, exact formats, stated relationships ("same layout as X", "matches Y"). That block is its attention lens.
 - Do not pre-judge findings. Never instruct an auditor to ignore or not flag an issue, or to pre-rate a finding's severity ("at most Minor", "the plan chose this"). If you think a finding would be a false positive, let the auditor raise it and adjudicate it in the review loop.
 - A finding that conflicts with what the plan mandates is your human partner's decision: present the finding beside the plan text and ask which governs. Do not dispatch a fix that contradicts the plan without asking.
-- Dispatch fix subagents for Critical/Important findings. Record Minor findings in the ledger and point the final whole-implementation audit at that list. Every fix dispatch carries the builder contract: re-run the tests covering its change and report the command and output. If the final audit returns findings, dispatch ONE fix subagent with the complete list — not one fixer per finding.
+- Critical/Important findings and spec gaps go through the fix loop: **read `./fix-loop.md` before every fix round.** At most five rounds per task, each closed by a scoped re-audit (`./re-review-prompt.md`); Minor findings go to the ledger, not the loop. If the final audit returns findings, dispatch ONE fix subagent with the complete list — not one fixer per finding.
 
 ## Durable Progress
 
 Conversation memory does not survive compaction. In real sessions, controllers that lost their place have re-dispatched entire completed task sequences — the single most expensive failure observed. Track progress in a ledger file, not only in a checklist.
 
-- At skill start, check for a ledger: `cat "$(git rev-parse --show-toplevel)/.ascension/sdd/progress.md"`. Tasks listed there as complete are DONE — do not re-dispatch them; resume at the first task not marked complete.
+- Each plan has its own workspace: `scripts/sdd-workspace PLAN_FILE` prints `.ascension/sdd/<plan>/`, and the ledger is `progress.md` there, its first line naming the plan. At skill start, read it. Tasks listed there as complete are DONE — do not re-dispatch them; resume at the first task not marked complete. A ledger whose `Plan:` line names another plan is not yours.
+- If `sdd-workspace` reports a legacy `.ascension/sdd/progress.md` (written before v2.5), read it; append its lines to this plan's ledger only if they are this plan's tasks.
 - When a task's audit comes back clean, append one line to the ledger: `Task N: complete (commits <base7>..<head7>, review clean)`.
 - The ledger is your recovery map: the commits it names exist in git even when your context no longer remembers creating them. After compaction, trust the ledger and `git log` over your own recollection.
 - `git clean -fdx` will destroy the ledger (it's git-ignored scratch); if that happens, recover from `git log`.
@@ -148,6 +149,8 @@ Conversation memory does not survive compaction. In real sessions, controllers t
 - `./implementer-prompt.md` - Dispatch builder subagent
 - `./spec-reviewer-prompt.md` - Dispatch spec compliance auditor subagent
 - `./code-quality-reviewer-prompt.md` - Dispatch code quality auditor subagent
+- `./re-review-prompt.md` - Dispatch the scoped re-audit that closes a fix round
+- `./fix-loop.md` - Round rules and the five-round cap; read before every fix round
 
 Hand each subagent its inputs as file paths (see **File Handoffs**), not pasted text.
 
@@ -227,38 +230,6 @@ Final auditor: All requirements met, ready to merge
 Done!
 ```
 
-## Advantages
-
-**vs. Manual execution:**
-- Subagents follow test-first naturally
-- Fresh context per task (no confusion)
-- Parallel-safe (subagents do not interfere)
-- Subagent can ask questions (before AND during work)
-
-**vs. Task Runner:**
-- Same session (no handoff)
-- Continuous progress (no waiting)
-- Review checkpoints are automatic
-
-**Efficiency gains:**
-- No file reading overhead (controller provides full text)
-- Controller curates exactly what context is needed
-- Subagent receives complete information upfront
-- Questions surfaced before work begins (not after)
-
-**Quality gates:**
-- Self-review catches issues before handoff
-- Two-stage review: spec compliance, then code quality
-- Review loops ensure fixes actually work
-- Spec compliance prevents over/under-building
-- Code quality ensures implementation is well-crafted
-
-**Cost:**
-- More subagent invocations (builder + 2 auditors per task)
-- Controller does more preparation (extracting all tasks upfront)
-- Review loops add iterations
-- But catches issues early (cheaper than debugging later)
-
 ## Guardrails
 
 **Never:**
@@ -275,7 +246,7 @@ Done!
 - **Start quality review before spec compliance is approved** (wrong order)
 - Move to next task while either review has open issues
 - Paste a task's full text or prior-task history into a dispatch prompt (hand it the brief file via `scripts/task-brief` instead)
-- Dispatch an auditor without a review-package file — generate it first (`scripts/review-package BASE HEAD`) and name the printed path in the prompt
+- Dispatch an auditor without a review-package file — generate it first (`scripts/review-package PLAN_FILE BASE HEAD`) and name the printed path in the prompt
 - Use `HEAD~1` as the review BASE — it silently truncates multi-commit tasks; use the commit you recorded before dispatching the builder
 - Tell an auditor what not to flag, or pre-rate a finding's severity
 - Re-dispatch a task the progress ledger already marks complete — check the ledger (and `git log`) after any compaction or resume
@@ -286,9 +257,8 @@ Done!
 - Do not rush them into implementation
 
 **If auditor finds issues:**
-- Builder (same subagent) fixes them
-- Auditor reviews again
-- Repeat until approved
+- Run the fix loop in `./fix-loop.md`: up to five rounds, each ending in a scoped re-audit
+- At the cap, rule and ledger the ruling, or bring your human partner one question
 - Do not skip the re-audit
 
 **If subagent fails the task:**

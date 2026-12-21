@@ -48,7 +48,7 @@ Size every task before starting and run it on the matching split. The most capab
 
 Name the model on every dispatch; an omitted model inherits this session's, usually the most expensive one.
 
-- `haiku`: searching, reading, and transcription from a plan that already contains the code
+- `haiku`: searching, reading, and tasks whose plan pins every signature and assertion
 - `sonnet`: the default builder
 - `opus`: scoping a small task, multi-file integration, debugging, and review of a single task
 - the most capable model (`fable` today): the 10s only. When this session runs on a lesser model, dispatch the final review to the most capable one.
